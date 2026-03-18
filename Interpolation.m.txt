@@ -1,0 +1,115 @@
+clear all
+addpath(genpath('C:/Users/nicki/Documents/Matlab/LBMC/Practica1'));
+
+table_11_derecha1 = readtable("all_trials.xlsx",'Sheet','Trial11','Range','D51:CO173');          % derecha2 quiere decir segundo ciclo de derecha
+table_11_izquierda1 = readtable("all_trials.xlsx",'Sheet','Trial11','Range','D115:CO233');
+table_12_derecha1 = readtable("all_trials.xlsx",'Sheet','Trial12','Range','D102:CO225');
+table_12_izquierda1 = readtable("all_trials.xlsx",'Sheet','Trial12','Range','D39:CO163');
+table_13_derecha1 = readtable("all_trials.xlsx",'Sheet','Trial13','Range','D147:CO266');
+table_13_izquierda1 = readtable("all_trials.xlsx",'Sheet','Trial13','Range','D87:CO208');
+
+
+percentageArray_11_dcha = cell2mat(readcell("all_trials.xlsx", 'Sheet','Trial11','Range','B51:B173'));
+percentageArray_11_izq = cell2mat(readcell("all_trials.xlsx",'Sheet','Trial11','Range','A115:A233'));
+percentageArray_12_dcha = cell2mat(readcell("all_trials.xlsx",'Sheet','Trial12','Range','A102:A225'));
+percentageArray_12_izq = cell2mat(readcell("all_trials.xlsx",'Sheet','Trial12','Range','B39:B163'));
+percentageArray_13_dcha = cell2mat(readcell("all_trials.xlsx",'Sheet','Trial13','Range','B147:B266'));
+percentageArray_13_izq = cell2mat(readcell("all_trials.xlsx",'Sheet','Trial13','Range','A87:A208'));
+
+%%
+
+array1 = ["table_11_derecha1", "table_11_izquierda1", "table_12_derecha1", "table_12_izquierda1", "table_13_derecha1", "table_13_izquierda1"];
+array2 = ["percentageArray_11_dcha", "percentageArray_11_izq", "percentageArray_12_dcha", "percentageArray_12_izq", "percentageArray_13_dcha", "percentageArray_13_izq"];
+
+column_name = "porcentaje_ciclo";
+
+for i = 1:length(array1)
+    trial_str = extractBetween(array1(i), "table_", "_");
+    sheet_name = "Trial" + trial_str{1};
+    
+    headerArray = string(readcell('all_trials.xlsx', 'Sheet', sheet_name, 'Range', 'D27:CO27'));
+    filledHeaders = fillmissing(headerArray, 'previous');
+    XYZ_array = repmat(["_X", "_Y", "_Z"], 1, length(filledHeaders)/3);
+    fullTableHeader = filledHeaders + XYZ_array;
+    
+    command1 = array1(i) + ".Properties.VariableNames = fullTableHeader;";
+    command2 = array1(i)+".(column_name) =" + array2(i)+";";
+    command3 = array1(i)+" = "+ array1(i) + "(:,[end 1:end-1]);";
+    eval(command1);
+    eval(command2);
+    eval(command3);
+end
+
+%%
+
+% Crear tabla con solo columnas a representar
+
+angles_to_drop=["PelvisAngles_X","PelvisAngles_Y","PelvisAngles_Z","LKneeAngles_Z","RKneeAngles_X","LAnkleAngles_X","LAnkleAngles_Z","RAnkleAngles_X","RAnkleAngles_Z"];
+angles_to_drop_derecha = ["PelvisAngles_X", "PelvisAngles_Y", "PelvisAngles_Z", ...
+                          "LHipAngles_X", "LHipAngles_Y", "LHipAngles_Z", ...
+                          "LKneeAngles_X", "LKneeAngles_Y", "LKneeAngles_Z", ...
+                          "LAnkleAngles_X", "LAnkleAngles_Y", "LAnkleAngles_Z", ...
+                          "RKneeAngles_Z", "RAnkleAngles_X", "RAnkleAngles_Z"];
+
+angles_to_drop_izquierda = ["PelvisAngles_X", "PelvisAngles_Y", "PelvisAngles_Z", ...
+                            "RHipAngles_X", "RHipAngles_Y", "RHipAngles_Z", ...
+                            "RKneeAngles_X", "RKneeAngles_Y", "RKneeAngles_Z", ...
+                            "RAnkleAngles_X", "RAnkleAngles_Y", "RAnkleAngles_Z", ...
+                            "LKneeAngles_Z", "LAnkleAngles_X", "LAnkleAngles_Z"];
+
+for i = 1:length(array1)
+    var="angle";
+    new_name="angles_" +  array1(i);
+    command4 = new_name + "=" + array1(i)+ "(:,[column_name, "+array1(i) + ".Properties.VariableNames(contains("+ array1(i) + ".Properties.VariableNames,var,'IgnoreCase',true))]);";
+    if contains(array1(i), "derecha")
+        angles_to_drop = angles_to_drop_derecha;
+    else
+        angles_to_drop = angles_to_drop_izquierda;
+    end
+    command5 = new_name + "= removevars(" + new_name + ",angles_to_drop);";
+    eval(command4);
+    eval(command5);
+end
+
+
+%% Interpolación con Splines Cúbicos
+
+target_percentage = (0:100)'; 
+
+for i = 1:length(array1)
+    current_table_name = "angles_" + array1(i);
+    interp_table_name = "interp_angles_" + array1(i);
+    cmd_x = "x = " + current_table_name + "." + column_name + ";";
+    cmd_y = "y = " + current_table_name + "{:, 2:end};";
+    cmd_interp = "y_interp = interp1(x, y, target_percentage, 'spline');";
+    cmd_table = interp_table_name + " = array2table([target_percentage, y_interp], 'VariableNames', " + current_table_name + ".Properties.VariableNames);";
+    
+    eval(cmd_x);
+    eval(cmd_y);
+    eval(cmd_interp);
+    eval(cmd_table);
+end
+
+
+%% Sacar excel con datos normalizados (comentar para que no sobreescriba)
+
+% excel_filename = "datos_normalizados.xlsx";
+% 
+% for i = 1:length(array1)
+%     current_table_name = "interp_angles_" + array1(i);
+% 
+%     % Número de trial
+%     trial_str = extractBetween(array1(i), "table_", "_");
+%     trial_num = trial_str{1};
+% 
+%     if contains(array1(i), "derecha", 'IgnoreCase', true)
+%         prefix = "Dcha_";
+%     else
+%         prefix = "Izq_";
+%     end
+%     sheet_name = prefix + trial_num;
+% 
+%     command = "writetable(" + current_table_name + ", '" + excel_filename + "', 'Sheet', '" + sheet_name + "');";
+%     eval(command);
+% end
+
